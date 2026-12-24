@@ -1,0 +1,13 @@
+# Runtime packages that ship inside the installed app. Locked with hashes in runtime.txt.
+PySide6-Essentials==6.12.1
+pypdfium2==5.16.0
+onnxruntime==1.32.0
+opencv-python-headless==5.1.0.95
+numpy==2.5.5
+pillow==13.0.0
+cryptography==51.0.1
+defusedxml==0.7.1
+XlsxWriter==3.3.7
+msoffcrypto-tool==6.1.2
+phonenumbers==9.0.46
+llama-cpp-python @ https://github.com/abetlen/llama-cpp-python/releases/download/v0.3.38-vulkan/llama_cpp_python-0.3.38-py3-none-win_amd64.whl

@@ -1,0 +1,30 @@
+# Never commit resumes, results, keys or anything personal
+*.env
+.env*
+*.pfx
+*.p12
+*.pem
+*.key
+key.bin
+*.db
+*.db-wal
+*.db-shm
+*.log
+*.xlsx
+*.docx
+*.zip
+fake_data/
+docs/results/
+# Local tools and builds
+.venv/
+.devpy/
+.inno/
+.tmp*/
+__pycache__/
+.pytest_cache/
+build/
+dist/
+release/
+github-ready/
+models/
+packaging/cpu/

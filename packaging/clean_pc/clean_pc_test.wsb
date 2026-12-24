@@ -1,0 +1,10 @@
+<Configuration>
+  <!-- Opens a fresh, empty Windows with no internet and no Python. Change both HostFolder lines to where this project is on your PC. -->
+  <Networking>Disable</Networking>
+  <VGpu>Disable</VGpu>
+  <MemoryInMB>12288</MemoryInMB>
+  <MappedFolders>
+    <MappedFolder><HostFolder>C:\path\to\project\release</HostFolder><SandboxFolder>C:\release</SandboxFolder><ReadOnly>true</ReadOnly></MappedFolder>
+    <MappedFolder><HostFolder>C:\path\to\project\fake_data\final</HostFolder><SandboxFolder>C:\fake resumes</SandboxFolder><ReadOnly>true</ReadOnly></MappedFolder>
+  </MappedFolders>
+</Configuration>

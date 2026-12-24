@@ -1,0 +1,16 @@
+# Development only. None of these ship in the installed app.
+-c runtime.txt
+pytest
+pytest-qt
+pytest-timeout
+psutil
+reportlab
+python-docx
+openpyxl
+pyinstaller==6.22.3
+bandit
+pip-audit
+cyclonedx-bom
+pip-licenses
+detect-secrets
+pywinauto
