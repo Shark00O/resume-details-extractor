@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-ALLOWED = ["README.md", "USER_GUIDE.md", "THREAT_MODEL.md", "AUDIT.md", ".gitignore", "pytest.ini", "src", "tests", "tools", "assets", "requirements", "packaging/app.spec", "packaging/installer.iss", "packaging/licences",
+ALLOWED = ["README.md", "LICENSE", "USER_GUIDE.md", "THREAT_MODEL.md", "AUDIT.md", ".gitignore", "pytest.ini", "src", "tests", "tools", "assets", "requirements", "packaging/app.spec", "packaging/installer.iss", "packaging/licences",
            "packaging/clean_pc", "docs/ACCURACY.md", "docs/ARCHITECTURE.md", "docs/DEVELOPING.md", "docs/KNOWN_LIMITATIONS.md", "docs/LICENCES.md", "docs/MODEL_REPORT.md", "docs/screens"]
 KINDS = {".py", ".md", ".txt", ".in", ".ini", ".iss", ".spec", ".wsb", ".ps1", ".png", ".ico", ".onnx", ""}
 NEVER = re.compile(r"(^|[\\/])(\.env|\.venv|\.git|\.devpy|\.inno|models|fake_data|results|__pycache__|key\.bin|.*\.(db|log|xlsx|docx|zip|pfx|pem|gguf))($|[\\/])", re.I)

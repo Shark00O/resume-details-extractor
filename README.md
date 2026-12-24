@@ -34,6 +34,10 @@ There's more in the [user guide](USER_GUIDE.md).
 
 You'll need Windows 10 or 11 (64-bit), 8 GB of memory (16 GB is better) and about 4 GB of free space.
 
+## Licence
+
+Free to use, change and share under the [MIT licence](LICENSE). The parts it's built on have [their own licences](docs/LICENCES.md).
+
 ## More
 
-[What it can't do yet](docs/KNOWN_LIMITATIONS.md) · [How your data is protected](THREAT_MODEL.md) · [Security checks](AUDIT.md) · [For developers](docs/DEVELOPING.md) · [Licences of the parts used](docs/LICENCES.md)
+[What it can't do yet](docs/KNOWN_LIMITATIONS.md) · [How your data is protected](THREAT_MODEL.md) · [Security checks](AUDIT.md) · [For developers](docs/DEVELOPING.md)
