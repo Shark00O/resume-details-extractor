@@ -1,4 +1,4 @@
-"""Starts a helper process in its role: "reader", "engine", or "probe" (used by the security tests)."""
+"""Starts a helper process in its role: "reader", "quick", "engine", or "probe" (used by the security tests)."""
 from __future__ import annotations
 
 import msvcrt
@@ -23,6 +23,8 @@ def main(argv: list[str]) -> int:
             from .engine import native
             native.prepare("cpu" if "--device" in argv and argv[argv.index("--device") + 1] == "cpu" else "gpu")
             from .engine.worker import main as run
+        elif role == "quick":
+            from .engine.quick_worker import main as run
         elif role == "probe":
             from .security.probe import main as run
         else:

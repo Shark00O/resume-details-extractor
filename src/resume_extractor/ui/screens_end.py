@@ -232,8 +232,10 @@ class Settings(Page):
         self.theme = pick("theme", [("system", "Same as Windows"), ("light", "Light"), ("dark", "Dark")])
         self.theme.currentIndexChanged.connect(lambda _: a.theme_changed.emit())
         form("Appearance", [("Theme", self.theme)])
-        form("Reading", [("Phone numbers without a country code are from", pick("region", REGIONS)), ("Run the AI on", pick("device", [("auto", "Graphics card if possible"), ("gpu", "Graphics card only"), ("cpu", "Processor only (slower)")]))],
-             "Changes apply to the next batch.")
+        form("Reading", [("Phone numbers without a country code are from", pick("region", REGIONS)), ("How to read resumes", pick("device", [("auto", "Automatic (recommended)"), ("quick", "Quick, without AI"), ("gpu", "AI on the graphics card"), ("cpu", "AI on the processor (slow)")]))],
+             "Quick mode is light and works on any PC. The AI is slower and needs the optional AI model, but copes better with unusual layouts. "
+             "Automatic uses the AI only when the model is installed and the PC has a graphics card with at least 6 GB.\n"
+             + ("The AI model is installed. " if config.model_path().exists() else "The AI model is not installed. To add it, run the installer again with the model file beside it. ") + "Changes apply to the next batch.")
         self.pw_state = label("")
         self.pw_set, self.pw_off = button("Set a passcode", self._set_pass), button("Remove passcode", self._drop_pass)
         self.lock_min = pick("lock_minutes", [(1, "1 minute"), *((n, f"{n} minutes") for n in (2, 5, 10, 15, 30, 60))])
@@ -333,6 +335,7 @@ HELP = [
     ("Getting started", "Press Start a new batch, drop your resumes in and press Read files. When processing is finished, check anything marked with a warning sign, then export to Excel."),
     ("What the warning sign means", "The app checks every value against the resume. If it cannot find the exact text, or something looks odd, it marks the value and tells you why. Click a value to see where it came from. If it is right, press Ctrl+K or \u201cMark as checked\u201d. If it is wrong, double-click it and type."),
     ("Empty cells", "The app never guesses. If something is not printed in the resume, the cell stays empty."),
+    ("Quick mode and the AI", "Quick mode reads resumes with rules. It is light, fast and needs no AI model or graphics card. If the optional AI model is installed and your PC has a graphics card with at least 6 GB, the app uses the AI instead, which copes better with unusual layouts. You can choose in Settings."),
     ("Several resumes in one PDF", "The app finds where each resume starts and asks you to check. You can start or join a resume at any page."),
     ("Skipped files", "Damaged, locked or unsupported files are skipped and listed with the reason. They never stop the rest, and they appear in the Processing Log sheet."),
     ("Total experience", "Worked out from the job dates. Jobs that overlap are counted once. \u201cPresent\u201d means the month the resume was processed."),
@@ -360,7 +363,7 @@ class Help(Page):
         for k, d in KEYS:
             f.addRow(label(k, "muted", wrap=False), label(d))
         v.addWidget(Card(label("Keyboard shortcuts", "h2"), f, gap=10, pad=18))
-        v.addWidget(Card(label("About", "h2"), label(f"{config.APP} {config.VERSION}\nAI model: Qwen3.5-4B ({config.MODEL_LICENCE}), running on this PC through llama.cpp.\nLicences of all parts are in the \u201clicences\u201d folder next to the program."), gap=6, pad=18))
+        v.addWidget(Card(label("About", "h2"), label(f"{config.APP} {config.VERSION}\nOptional AI model: Qwen3.5-4B ({config.MODEL_LICENCE}), running on this PC through llama.cpp.\nLicences of all parts are in the \u201clicences\u201d folder next to the program."), gap=6, pad=18))
         v.addStretch(1)
         area.setFocusPolicy(Qt.StrongFocus)
         self.area = area

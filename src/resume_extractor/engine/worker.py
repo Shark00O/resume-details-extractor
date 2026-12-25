@@ -7,10 +7,12 @@ import time
 from pathlib import Path
 
 from ..security.ipc import BadMessage, Channel, ChannelClosed
+from . import native
 from .llm import EngineError, Job, Model, sha256
 
 
 TEST_TEXT = "Asha Verma\nasha.verma@example.com | Pune\nSkills: Python, Excel"
+CARD_MB = 5000   # the model needs about 4.6 GB on the graphics card
 MIN_SPEED = 5.0  # values per second; below this a graphics chip is no better than the processor
 
 
@@ -30,6 +32,9 @@ def main(chan: Channel) -> int:
     head, _ = chan.recv()
     path, t0 = Path(head["path"]), time.perf_counter()
     try:
+        if head.get("auto") and native.graphics_memory() < CARD_MB:  # known at once, before 3 GB are read from the disk
+            chan.send({"t": "error", "code": "gpu_none"})
+            return 0
         if head.get("sha256"):
             chan.send({"t": "state", "s": "checking"})
             if sha256(path) != head["sha256"]:
@@ -41,8 +46,8 @@ def main(chan: Channel) -> int:
         if head["gpu"] and (bad := trial(model)):
             chan.send({"t": "error", "code": bad})
             return 0
-    except OSError:
-        chan.send({"t": "error", "code": "model_missing"})
+    except OSError as e:  # the file cannot be opened, or llama.cpp itself crashed (an instruction this processor lacks)
+        chan.send({"t": "error", "code": "model_missing" if isinstance(e, (FileNotFoundError, PermissionError)) else "engine_start"})
         return 0
     except EngineError as e:
         chan.send({"t": "error", "code": e.code})

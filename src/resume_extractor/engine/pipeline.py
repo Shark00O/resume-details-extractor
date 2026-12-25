@@ -27,6 +27,7 @@ READER_MB, READER_STEP_S, READER_MAX_S = 2048, 90, 4800  # seconds allowed for o
 MAX_MESSAGES, MAX_BYTES = 6000, 2200 << 20  # from one file
 MAX_WORD, MAX_LINE = 400, 2000              # characters
 MAX_CHUNKS = 8                              # model calls for one resume
+QUICK_S = 20                                # seconds allowed for one resume in Quick mode, which normally takes a hundredth of one
 
 
 @dataclass
@@ -142,10 +143,23 @@ def needs_review(r: dict) -> bool:
     return bool(r["flags"]) or any(v["doubt"] and not v.get("ok") for v in vals)
 
 
+def free_memory_mb() -> int:
+    class Status(ctypes.Structure):
+        _fields_ = [("size", ctypes.c_uint32), ("load", ctypes.c_uint32), *[(k, ctypes.c_uint64) for k in ("total", "free", "page", "page_free", "virtual", "virtual_free", "ext")]]
+    s = Status()
+    s.size = ctypes.sizeof(s)
+    return s.free >> 20 if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(s)) else 4096
+
+
+def crew_size(processors: int, free_mb: int) -> int:
+    """How many files to read at once. A scan can need about 1 GB, so a small PC reads fewer at a time and stays usable."""
+    return max(1, min(4, processors // 4, (free_mb - 1000) // 1100))
+
+
 class Pipeline:
     def __init__(self, store: Store, emit: Callable[[Event], None], *, region: str = "IN", device: str = "auto", readers: int | None = None, model: Path | None = None):
         self.store, self.emit, self.region, self.device = store, emit, region, device
-        self.readers = readers or max(1, min(4, (os.cpu_count() or 4) // 4))
+        self.readers = readers or crew_size(os.cpu_count() or 4, free_memory_mb())
         self.model = model or config.model_path()
         self.stop_flag, self.go = threading.Event(), threading.Event()
         self.go.set()
@@ -372,10 +386,65 @@ class Pipeline:
         self.store.batch_state(bid, "extracting")
         self.emit(Event("state", bid, {"state": "extracting", "total": len(todo)}))
         if todo:
-            eng = self.start_engine(bid)
-            self._feed(bid, todo, eng)
+            eng = self._choose(bid)
+            if eng is None:
+                self._quick(bid, todo)
+            else:
+                self._feed(bid, todo, eng)
             self.stop_engine()  # gives back about 5 GB; the next batch loads the model again
         self.finish(bid)
+
+    def _choose(self, bid: int) -> Helper | None:
+        """The AI engine, or None for Quick mode. "auto" uses the AI only where it runs well: with the model installed and a suitable graphics card."""
+        why = ""
+        if self.device == "auto" and not self.model.exists():
+            why = "no_model"
+        elif self.device != "quick":
+            try:
+                return self.start_engine(bid)
+            except EngineDown as e:
+                if self.device != "auto" or e.code in ("model_changed", "sandbox"):  # a changed model file is worth knowing about
+                    raise
+                why = e.code
+        self.engine_info = {"device": "quick", "why": why}
+        self.emit(Event("engine", bid, {"state": "ready", **self.engine_info}))
+        return None
+
+    def _quick(self, bid: int, todo: list[dict]) -> None:
+        """Quick mode: plain rules in a sandboxed process, one resume after the other."""
+        try:
+            for r in todo:
+                self._wait()
+                doc, hidden = self.document(r)
+                data, sure, gaps = self._ask_quick(doc) if doc.words else (None, {}, 0)
+                self._save(bid, {"row": r, "doc": doc, "hidden": hidden, "cut": False, "sure": sure, "gaps": gaps}, data)
+        finally:
+            self.stop_engine()
+
+    def _ask_quick(self, doc: Doc) -> tuple[dict | None, dict, int]:
+        with self._engine_lock:
+            if self.engine is None or not self.engine.alive():
+                try:
+                    self.engine = Helper("quick", memory_mb=512)
+                except SandboxError:
+                    raise EngineDown("sandbox") from None
+            h = self.engine
+        late = threading.Timer(QUICK_S, h.kill)  # a text built to keep the rules busy costs one resume, not the batch
+        late.start()
+        try:
+            h.chan.send({"id": 0, "lines": [{k: v for k, v in ln.items() if k in ("w", "b", "p", "link")} for ln in doc.lines]})
+            m, _ = h.chan.recv()
+            data = m.get("data")
+            if data is None or not extract.check(data):
+                return None, {}, 0
+            return data, {tuple(k): float(v) for k, v in m["sure"]}, int(m["gaps"])
+        except (ChannelClosed, BadMessage, KeyError, TypeError, ValueError):  # ended, or an answer that makes no sense
+            self.stop_engine()
+            if self.stop_flag.is_set():
+                raise Stopped from None
+            return None, {}, 0
+        finally:
+            late.cancel()
 
     def finish(self, bid: int) -> None:
         self.flag_duplicates(bid)
@@ -388,11 +457,11 @@ class Pipeline:
                 return self.engine
             if not self.model.exists():
                 raise EngineDown("model_missing")
-            tries = {"auto": [("gpu", 4), ("gpu", 1), ("cpu", 1)], "gpu": [("gpu", 4), ("gpu", 1)], "cpu": [("cpu", 1)]}[self.device]
+            tries = {"auto": [("gpu", 4), ("gpu", 1)], "gpu": [("gpu", 4), ("gpu", 1)], "cpu": [("cpu", 1)]}[self.device]
             last = "model_load"
             for dev, slots in tries:
                 self._wait()
-                if dev == "gpu" and last in ("gpu_wrong", "gpu_slow"):  # fewer resumes at once would not help
+                if dev == "gpu" and last in ("gpu_wrong", "gpu_slow", "gpu_none", "helper", "engine_start"):  # fewer resumes at once would not help
                     continue
                 self.emit(Event("engine", bid, {"state": "starting", "device": dev}))
                 try:
@@ -401,7 +470,7 @@ class Pipeline:
                     raise EngineDown("sandbox") from None
                 self.engine = h
                 try:
-                    h.chan.send({"path": str(self.model), "sha256": config.MODEL_SHA256 if self.model.name == config.MODEL_FILE else "", "gpu": dev == "gpu", "slots": slots,
+                    h.chan.send({"path": str(self.model), "sha256": config.MODEL_SHA256 if self.model.name == config.MODEL_FILE else "", "gpu": dev == "gpu", "slots": slots, "auto": self.device == "auto",
                                  "template": config.chat_template() if self.model.name == config.MODEL_FILE else None})
                     while True:
                         m, _ = h.chan.recv()
@@ -503,12 +572,19 @@ class Pipeline:
 
     def _save(self, bid: int, o: dict, data: dict | None) -> None:
         r, today = o["row"], date.today()
-        res = extract.assemble(o["doc"], data, region=self.region, as_of=(today.year, today.month), hidden=o["hidden"], sure=o["sure"])
+        args = {"region": self.region, "as_of": (today.year, today.month), "hidden": o["hidden"]}
+        try:
+            res = extract.assemble(o["doc"], data, sure=o["sure"], **args)
+        except Exception as e:  # one strange resume must not stop the batch; it is marked for review instead
+            self.emit(Event("retry", bid, {"code": "resume", "kind": type(e).__name__, "where": _where(e), "id": r["id"]}))
+            res = extract.assemble(o["doc"], None, **args)
         packed = pack(res)
         f = self.store.file(r["file"])
         n = r["last"] - r["first"] + 1
         if n > MAX_PAGES_PER_RESUME or o["cut"]:
             packed["flags"].append("long_resume")
+        if o.get("gaps"):
+            packed["flags"].append("section_missed")
         if any(r["first"] <= p <= r["last"] for p in f["info"].get("bad_pages", [])):
             packed["flags"].append("bad_page")
         state = "review" if needs_review(packed) else "done"

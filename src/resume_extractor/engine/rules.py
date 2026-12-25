@@ -152,15 +152,22 @@ def _parse(raw: str, digits: str, region: str):
 def _urls(doc: Doc, rx: re.Pattern, want=lambda text, m: True) -> Found | None:
     for links in (True, False):  # a clickable link holds the full address even when the printed text is cut
         for i, text, own in _stream(doc, links):
+            glued = False
+            if rx is SITE and not links and re.search(r"(?:www\.|https?://)[\w\-.]*$", text) and not re.search(r"\.(com?|net|org|io|in|dev|me|app|info|uk|edu)$", text):
+                g = _glued(doc, i, text, own)  # "www.parthtiwari." / "example.com"
+                if g and re.search(r"\.(com?|net|org|io|in|dev|me|app|info|uk|edu)(/\S*)?$", g[0]) and "@" not in g[0][len(text):]:
+                    text, own, glued = *g, True
             for m in rx.finditer(text):
                 if not want(text, m) or NOT_PORTFOLIO.search(m.group()) and rx is not LINKEDIN:
                     continue
-                if m.end() == len(text) and not links:
+                if m.end() == len(text) and not links and not glued:
                     g = _glued(doc, i, text, own)
                     if g and (text.endswith(("-", "/", "_", ".")) or re.search(r"[\d\-]", g[0][len(text):]) or (rx is SITE and re.fullmatch(r"[a-z0-9\-]*\.[a-z.]{2,}(/\S*)?", g[0][len(text):]))) and re.fullmatch(r"[\w\-/%.]+", g[0][len(text):]) and not re.fullmatch(r"[A-Z][a-z]+|\d{4,}|[A-Z]+", g[0][len(text):]):
                         m2 = next((x for x in rx.finditer(g[0]) if x.start() == m.start()), None)
                         if m2 and m2.end() == len(g[0]):
                             m, own = m2, g[1]
+                    elif g and rx is SITE and re.search(r"\.(c|co|n|ne|o|or)$", text) and re.search(r"\.(com|net|org)$", g[0]):  # "example.co" / "m"
+                        m, own = next((x for x in rx.finditer(g[0]) if x.start() == m.start()), m), g[1]
                 v = re.sub(r"^https?://(www\.)?|^www\.(?=linkedin|github)", "", m.group(), flags=re.I).rstrip("/.")
                 return Found(v, m.group(), own[m.start()], own[min(m.end(), len(own)) - 1])
     return None

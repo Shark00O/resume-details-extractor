@@ -77,16 +77,20 @@ Type: dirifempty; Name: "{app}"
 function IsProcessorFeaturePresent(Feature: DWORD): BOOL; external 'IsProcessorFeaturePresent@kernel32.dll stdcall';
 function DeleteAppContainerProfile(Name: String): Longint; external 'DeleteAppContainerProfile@userenv.dll stdcall uninstallonly delayload';
 
-function ModelBeside: Boolean;
+{ The AI model is optional. Without it the app uses Quick mode, which needs no model and no graphics card. }
+function CanRunModel: Boolean;
+begin
+  Result := IsProcessorFeaturePresent(40); { AVX2, which most processors made since 2015 have }
+end;
+
+function ModelFound: Boolean;
 begin
   Result := FileExists(ExpandConstant('{src}\{#Model}'));
 end;
 
-function InitializeSetup: Boolean;
+function ModelBeside: Boolean;
 begin
-  Result := IsProcessorFeaturePresent(40); { AVX2 }
-  if not Result then
-    SuppressibleMsgBox('This PC''s processor is too old for the AI model. It needs AVX2, which most processors made since 2015 have.' + #13#10 + 'Nothing was installed.', mbCriticalError, MB_OK, IDOK);
+  Result := ModelFound and CanRunModel;
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
@@ -94,11 +98,24 @@ var
   Size: Int64;
 begin
   Result := '';
-  if ModelBeside then begin
-    if FileSize64(ExpandConstant('{src}\{#Model}'), Size) and (Size <> {#ModelSize}) then
-      Result := 'The AI model file "{#Model}" beside this installer is not complete. Copy it again, then run the installer again.';
-  end else if not FileExists(ExpandConstant('{app}\models\{#Model}')) then
-    Result := 'The AI model file "{#Model}" was not found. Put it in the same folder as this installer, then run the installer again.';
+  if ModelBeside and FileSize64(ExpandConstant('{src}\{#Model}'), Size) and (Size <> {#ModelSize}) then
+    Result := 'The AI model file "{#Model}" beside this installer is not complete. Copy it again, or remove it to install without the AI. Then run the installer again.';
+end;
+
+function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo, MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
+begin
+  Result := MemoDirInfo + NewLine + NewLine;
+  if MemoTasksInfo <> '' then
+    Result := Result + MemoTasksInfo + NewLine + NewLine;
+  Result := Result + 'AI model (optional):' + NewLine + Space;
+  if ModelBeside then
+    Result := Result + 'Will be installed (about 3 GB). It is used on PCs with a graphics card.'
+  else if ModelFound then
+    Result := Result + 'Skipped: this PC''s processor cannot run it. The app will use Quick mode.'
+  else if FileExists(ExpandConstant('{app}\models\{#Model}')) then
+    Result := Result + 'Already installed.'
+  else
+    Result := Result + 'Not included. The app will use Quick mode, which works on any PC.' + NewLine + Space + 'To add it later, put the model file beside this installer and run it again.';
 end;
 
 procedure CurUninstallStepChanged(Step: TUninstallStep);

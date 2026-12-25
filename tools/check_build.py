@@ -1,4 +1,6 @@
 """Looks inside the finished program: no networking parts, nothing missing that a clean PC lacks. Exit code 1 if anything is wrong."""
+import ctypes
+import os
 import sys
 from pathlib import Path
 
@@ -42,6 +44,16 @@ for n, i in imports.items():
 system = {p.name.lower() for p in Path(r"C:\Windows\System32").glob("*.dll")}
 for n, i in imports.items():
     problems += [f"{n} needs {x}, which is nowhere" for x in i if x not in have and x not in system and not x.startswith(("api-ms", "ext-ms")) and x != "vulkan-1.dll"]
+# Each processor part must run on ordinary laptops: AVX2 at most. One built for AVX-512 crashes on most PCs (this happened in 1.0.0).
+NEWER = ("avx512", "avx512_vbmi", "avx512_vnni", "avx512_bf16", "avx_vnni", "amx_int8")
+parts = [f for f in files if f.name.lower() == "ggml-cpu.dll"]
+for f in parts:
+    os.add_dll_directory(str(f.parent.resolve()))
+    lib = ctypes.CDLL(str(f.resolve()))
+    if needs := [x for x in NEWER if getattr(lib, "ggml_cpu_has_" + x)()]:
+        problems.append(f"{f.parent.name}/{f.name} needs a newer processor: {' '.join(needs)}")
+if not any(f.parent.name == "llama_cpu" for f in parts):
+    problems.append("the processor-only engine is missing")
 arc = CArchiveReader(str(next(D.glob("*.exe"))))
 mods = set(arc.open_embedded_archive("PYZ.pyz").toc)
 problems += [f"unwanted module {m}" for m in sorted(BAD_MODULES & mods)]

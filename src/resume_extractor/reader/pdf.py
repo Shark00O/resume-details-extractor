@@ -84,21 +84,27 @@ def _words(page, img: np.ndarray):
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
     rect, px, py = c.FS_RECTF(), ctypes.c_int(), ctypes.c_int()
     words, cur, box, bad = [], "", None, 0
+    maybe = False  # PDFium guessed a space or a new line here; it counts only if there really is a gap (some programs place every letter on its own)
 
     def flush():
-        nonlocal cur, box
+        nonlocal cur, box, maybe
         t = clean(cur)
         if t and box:
             words.append((t, *box, 1.0))
-        cur, box = "", None
+        cur, box, maybe = "", None, False
 
     for k in range(n):
         u = c.FPDFText_GetUnicode(tp, k)
+        if u in (2, 0xFFFE) and c.FPDFText_IsHyphen(tp, k) == 1:
+            u = 0x2D  # PDFium hides a hyphen at the end of a line, but it is printed: "name-" / "92"
         if u in (0, 0xFFFE, 0xFFFF) or 0xD800 <= u <= 0xDFFF or u > 0x10FFFF:
             continue
         ch = chr(u)
         if ch.isspace() or ch == "\xa0":
-            flush()
+            if c.FPDFText_IsGenerated(tp, k) == 1:
+                maybe = True
+            else:
+                flush()
             continue
         if u == 0xFFFD or 0xE000 <= u <= 0xF8FF:  # unreadable or private symbol (often an icon)
             bad += 1
@@ -112,9 +118,9 @@ def _words(page, img: np.ndarray):
         bx, by = px.value / 16, py.value / 16
         x0, x1, y0, y1 = min(ax, bx), max(ax, bx), min(ay, by), max(ay, by)
         h = y1 - y0
-        if box and (x0 - box[2] > 0.6 * h or x0 < box[2] - 1.5 * h or abs((y0 + y1) - (box[1] + box[3])) > h):
+        if box and (maybe and x0 - box[2] > 0.09 * h or x0 - box[2] > 0.6 * h or x0 < box[2] - 1.5 * h or abs((y0 + y1) - (box[1] + box[3])) > h):
             flush()
-        cur += ch
+        cur, maybe = cur + ch, False
         box = (x0, y0, x1, y1) if box is None else (min(box[0], x0), min(box[1], y0), max(box[2], x1), max(box[3], y1))
     flush()
     tp.close()

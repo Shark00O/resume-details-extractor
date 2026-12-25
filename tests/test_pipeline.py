@@ -150,9 +150,10 @@ def test_pause_holds_new_work(rig):
 
 
 @pytest.mark.parametrize("plan, starts, used", [
-    ({}, ["gpu"], "gpu"), ({"gpu": "model_memory"}, ["gpu", "gpu", "cpu"], "cpu"), ({("gpu", 4): "model_memory"}, ["gpu", "gpu"], "gpu"),
-    ({"gpu": "gpu_wrong"}, ["gpu", "cpu"], "cpu"), ({"gpu": "gpu_slow"}, ["gpu", "cpu"], "cpu"), ({"gpu": "model_changed"}, ["gpu"], None)])
-def test_falls_back_to_the_processor(rig, plan, starts, used):
+    ({}, ["gpu"], "gpu"), ({"gpu": "model_memory"}, ["gpu", "gpu"], "quick"), ({("gpu", 4): "model_memory"}, ["gpu", "gpu"], "gpu"),
+    ({"gpu": "gpu_none"}, ["gpu"], "quick"), ({"gpu": "gpu_wrong"}, ["gpu"], "quick"), ({"gpu": "gpu_slow"}, ["gpu"], "quick"), ({"gpu": "helper"}, ["gpu"], "quick"), ({"gpu": "engine_start"}, ["gpu"], "quick"),
+    ({"gpu": "model_changed"}, ["gpu"], None)])
+def test_automatic_uses_quick_mode_when_the_ai_cannot_run_well(rig, plan, starts, used):
     p, _, _, files, do, _ = rig
     do("add", files(1)); do("read")
     FakeEngine.plan |= plan
@@ -161,8 +162,94 @@ def test_falls_back_to_the_processor(rig, plan, starts, used):
     assert (p.engine_info["device"] == used) if used else last.data == {"code": "model_changed"}
 
 
+def test_works_without_the_model(rig):
+    """The model is optional: with nothing installed, the batch is finished in Quick mode."""
+    p, store, bid, files, do, _ = rig
+    p.model = p.model.with_name("nothing.gguf")
+    do("add", files(3)); do("read")
+    assert do("extract").data["state"] == "done" and FakeEngine.starts == []
+    assert p.engine_info == {"device": "quick", "why": "no_model"} and names(store, bid) == [f"Person Number{c}" for c in "ABC"]
+
+
+def test_quick_mode_never_touches_the_model(rig):
+    p, store, bid, files, do, _ = rig
+    p.device = "quick"
+    do("add", files(3)); do("read")
+    assert do("extract").data["state"] == "done" and FakeEngine.starts == [] and None not in names(store, bid)
+
+
+def test_quick_mode_stop_and_continue(rig, monkeypatch):
+    p, store, bid, files, do, _ = rig
+    p.device = "quick"
+    do("add", files(5)); do("read")
+    real = P.Pipeline._ask_quick
+    monkeypatch.setattr(P.Pipeline, "_ask_quick", lambda self, doc: (time.sleep(0.25), real(self, doc))[1])
+    p.extract(bid)
+    time.sleep(0.6)
+    p.stop()
+    p.thread.join(20)
+    assert 0 < names(store, bid).count(None) < 5
+    assert do("extract").data["state"] == "done" and None not in names(store, bid)
+
+
+def test_a_text_that_never_ends_costs_one_resume(rig, monkeypatch):
+    """The quick process is stopped by the time limit, that resume is marked, and the rest carry on."""
+    p, store, bid, files, do, _ = rig
+    p.device = "quick"
+    do("add", files(3)); do("read")
+    monkeypatch.setattr(P, "QUICK_S", 0.0)
+    first, real = [True], P.threading.Timer
+    monkeypatch.setattr(P.threading, "Timer", lambda s, f: real(0.0 if first and first.pop() else 30, f))
+    assert do("extract").data["state"] == "done"
+    flags = [r["result"]["flags"] for r in store.resumes(bid)]
+    assert sum("model_failed" in f for f in flags) == 1 and all(r["result"]["fields"]["email"]["value"] for r in store.resumes(bid))
+
+
+@pytest.mark.parametrize("answer", [{}, {"data": 5, "sure": [], "gaps": 0}, {"data": BLANK, "sure": 7, "gaps": 0}, {"data": BLANK, "sure": [[["a"], "x"]], "gaps": 0}, {"data": BLANK, "sure": [], "gaps": "many"},
+                                    {"data": {**BLANK, "extra": 1}, "sure": [], "gaps": 0}])
+def test_nonsense_from_the_quick_process_is_refused(rig, monkeypatch, answer):
+    """A hostile resume might take over the process that reads it, so its answers are not trusted either."""
+    p, store, bid, files, do, _ = rig
+    p.device = "quick"
+    do("add", files(1)); do("read")
+    recv = P.Helper
+
+    def odd(role, **k):
+        h = recv(role, **k)
+        if role == "quick":
+            h.chan.recv = lambda: (answer, b"")
+        return h
+    monkeypatch.setattr(P, "Helper", odd)
+    assert do("extract").data["state"] == "done"
+    r = store.resumes(bid)[0]["result"]
+    assert "model_failed" in r["flags"] and r["fields"]["email"]["value"] == "p0@example.com"
+
+
+def test_one_strange_resume_never_stops_the_batch(rig, monkeypatch):
+    p, store, bid, files, do, events = rig
+    p.device = "quick"
+    do("add", files(3)); do("read")
+    real, n = P.extract.assemble, [0]
+
+    def odd(doc, data, **k):
+        n[0] += 1
+        if n[0] == 1:
+            raise TypeError("odd")
+        return real(doc, data, **k)
+    monkeypatch.setattr(P.extract, "assemble", odd)
+    assert do("extract").data["state"] == "done"
+    assert sum("model_failed" in r["result"]["flags"] for r in store.resumes(bid)) == 1
+    assert any(e.data.get("code") == "resume" for e in events)
+
+
+@pytest.mark.parametrize("processors, free_mb, readers", [(4, 3000, 1), (8, 3500, 2), (8, 16000, 2), (16, 2500, 1), (16, 20000, 4), (2, 900, 1)])
+def test_a_small_pc_reads_fewer_files_at_once(processors, free_mb, readers):
+    assert P.crew_size(processors, free_mb) == readers
+
+
 def test_missing_model_is_explained(rig):
     p, _, _, files, do, _ = rig
+    p.device = "gpu"
     p.model = p.model.with_name("nothing.gguf")
     do("add", files(1)); do("read")
     assert do("extract").data == {"code": "model_missing"}
@@ -201,7 +288,7 @@ def test_every_code_has_a_plain_message():
     src = "".join(f.read_text(encoding="utf-8") for f in (P.Path(P.__file__).parent.parent).rglob("*.py"))
     for c in set(re.findall(r'ReadError\("(\w+)"\)|ReadResult\("(\w+)"\)', src)):
         assert (c[0] or c[1]) in FILE, c
-    for c in set(re.findall(r'EngineDown\("(\w+)"\)|EngineError\("(\w+)"\)|"code": "(\w+)"', src)):
+    for c in set(re.findall(r'EngineDown\("(\w+)"\)|EngineError\("(\w+)"\)|"code": "(\w+)"', src)) - {("", "", "resume")}:  # "resume" is only a line in the log
         c = next(x for x in c if x)
         assert c in ENGINE or c in FILE or c in ("tokenize", "helper", "unexpected"), c  # the last three never reach the screen
     for c in set(re.findall(r'flags\.append\("(\w+)"\)|flags"\]\.append\("(\w+)"\)', src)):

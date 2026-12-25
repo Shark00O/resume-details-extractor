@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 APP = "Resume Details Extractor"
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 MODEL_FILE = "Qwen3.5-4B-Q4_K_M.gguf"
 MODEL_SHA256 = "217002fa8008ef4fc6d548353a3aebef055a96e6ff8e0e2c0953ef8254a89c14"
 MODEL_LICENCE = "Apache 2.0"

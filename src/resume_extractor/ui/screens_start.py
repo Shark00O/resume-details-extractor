@@ -449,7 +449,8 @@ class Processing(Page):
             self.now.setText("Finished")
             self.bar.setRange(0, 1)
             self.bar.setValue(1)
-            self.eta.setText("Check the results, then export them to Excel.")
+            quick = bool(a.pipe and a.pipe.engine_info.get("device") == "quick")
+            self.eta.setText(("Read in Quick mode, without AI. " if quick else "") + "Check the results, then export them to Excel.")
             return
         if not a.busy:
             self.now.setText("Stopped")

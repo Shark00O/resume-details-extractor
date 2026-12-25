@@ -23,7 +23,7 @@ libs = [(str(p), "llama_cpp/lib") for p in (SP / "llama_cpp" / "lib").glob("*.dl
 libs += [(str(p), "llama_cpu") for p in (ROOT / "packaging" / "cpu").glob("*.dll")]
 a = Analysis([str(ROOT / "src" / "app_main.py")], pathex=[str(ROOT / "src")], binaries=libs, datas=[(str(ROOT / "src/resume_extractor/ocr_models/*.onnx"), "resume_extractor/ocr_models")],
              hiddenimports=["llama_cpp", "llama_cpp.llama_cpp", "llama_cpp._ctypes_extensions", "resume_extractor.helpers", "resume_extractor.reader.worker", "resume_extractor.reader.pdf", "resume_extractor.reader.docx",
-                            "resume_extractor.reader.images", "resume_extractor.reader.archive", "resume_extractor.reader.ocr", "resume_extractor.engine.worker", "resume_extractor.engine.native", "resume_extractor.ui.results",
+                            "resume_extractor.reader.images", "resume_extractor.reader.archive", "resume_extractor.reader.ocr", "resume_extractor.engine.worker", "resume_extractor.engine.quick_worker", "resume_extractor.engine.native", "resume_extractor.ui.results",
                             "resume_extractor.export.excel", "msoffcrypto.format.ooxml"], excludes=EXCLUDE, noarchive=False, optimize=1)
 
 

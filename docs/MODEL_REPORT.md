@@ -11,6 +11,6 @@ Four current models with licences that allow redistribution (all Apache 2.0) wer
 
 These first-round figures were scored before later fixes to the program, so they are for comparing models only. Current accuracy is in [ACCURACY.md](ACCURACY.md).
 
-On 100 unseen resumes Gemma reached 89% on education (target 90%), so it was not chosen although it is faster. On the processor alone Gemma needs about 13 s per resume and Qwen about 31 s (on the test laptop).
+On 100 unseen resumes Gemma reached 89% on education (target 90%), so it was not chosen although it is faster. On the processor alone Gemma needs about 13 s per resume and Qwen about 31 s (on the test laptop); held to four cores, Qwen needs 36 s and 5 GB of memory. That is too heavy for small laptops, so version 1.1 has Quick mode, which needs no model.
 
 Tested on a laptop with a mid-range processor and an NVIDIA graphics card with 8 GB, Windows 11.

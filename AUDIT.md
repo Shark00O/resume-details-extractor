@@ -61,31 +61,54 @@ Tools: 222 tests, Bandit, Semgrep, pip-audit and secret scan as in round 1. In a
 
 Exports were also opened in real Excel, normal and password-protected: no repair message, phones as text, no formulas or links, a wrong password refused (`tools/check_in_excel.py`).
 
+## Round 4 (version 1.1)
+
+Started by a simple question: does it work on a laptop without a graphics card? Version 1.0.0 did not.
+
+| ID | Severity | Finding | How it was shown | Fix | Regression test |
+|---|---|---|---|---|---|
+| F-24 | High | **Version 1.0.0 could not work on a PC without a suitable graphics card.** The processor-only AI engine was built for AVX-512, which most laptops do not have, and crashed at its first instruction. The app then said that the model file was missing | The finished program was run with the processor only | The engine part for ordinary processors (AVX2) is shipped; the message is right; the build stops if a newer processor would be needed | `test_engine_needs_no_special_processor`, `test_processor_engine_reads_a_resume`, `test_a_crash_is_not_called_a_missing_file`, `tools/check_build.py` |
+| F-25 | High | A resume with two current jobs, one dated "2020" and one "Jan 2020", stopped the whole batch | Random texts thrown at the rules | Dates are compared safely, and no single resume can stop a batch any more | `test_two_current_jobs_with_different_kinds_of_dates`, `test_one_strange_resume_never_stops_the_batch` |
+| F-26 | Medium | Some PDFs with two full columns came out with spaces between the letters ("P e b ble") | A hand-written test resume | Spaces guessed by the PDF library count only where there is a real gap | `test_letters_placed_one_by_one_stay_together` |
+| F-27 | Low | A hyphen at the end of a line was lost, so a LinkedIn address broken there was wrong | New fake resumes | The printed hyphen is kept | `test_hyphen_at_the_end_of_a_line_is_kept` |
+| F-28 | Medium | A text built for the purpose kept the new rules busy for 7 s | 1,049 hostile texts, timed | Rule limited; Quick mode also runs in a sandbox with a time limit, so such a text costs one resume at most. The slowest now takes 1 s | `test_no_text_keeps_the_rules_busy`, `test_a_text_that_never_ends_costs_one_resume` |
+| F-29 | Low | In a scanned table, the notice period could be taken from the row above | New fake resumes | The value must look like a notice period | - |
+
+**How F-24 was missed.** The fall-back had a test, but with a stand-in instead of the real engine, and the speed on the processor had been measured with a different build than the one that was shipped. Both are now tested with the real thing.
+
 ## Where the audit stands
 
 | Round | Critical | High | Medium | Low | Result |
 |---|---|---|---|---|---|
 | 1 | 0 | 4 | 4 | 3 | All fixed |
 | 2 | 0 | 3 | 2 | 3 | All fixed |
-| 3 | 0 | 0 | 0 | 3 | Clean; the three low findings are fixed too |
+| 3 | 0 | 0 | 0 | 3 | All fixed |
+| 4 | 0 | 2 | 2 | 2 | All fixed |
 
-Checked in the installed app at the end:
+Checked with the finished version 1.1.0:
 
-- **Tests:** 227 passed.
-- **Crash and update:** the app was closed by force after 275 of 500 resumes, updated to the final version, and carried on with exactly the 225 that were left.
-- **Network:** no connection in 1,045 checks during a batch of 30 resumes and 919 checks while continuing the large batch. The watcher's record for the first 274 was lost when the app was closed by force.
-- **Freezes:** the slowest answer of the window was 0.47 s.
+- **Tests:** 337 passed. Bandit, Semgrep and the secret scan: nothing found. pip-audit: only F-12.
+- **Without the AI model:** installed without it, 150 resumes from start to end, held to four processor cores. Every file accounted for, and the Excel file agrees with the app.
+- **With the AI model:** the finished program read resumes on the graphics card and on the processor alone.
+- **Update:** installing over version 1.0.0 kept the earlier batches.
+- **Network:** no connection in 936 checks during that batch.
+- **Freezes:** the slowest answer of the window was 0.2 s.
+- **Privacy of this repository:** built from an allow-list and searched for the developer's name, folders, hardware, accounts and keys (`tools/make_public.py`). The finished program and the installer were searched in the same way.
+
+Checked with version 1.0.0 and not repeated:
+
+- **Crash:** the app was closed by force after 275 of 500 resumes and carried on with exactly the 225 that were left.
 - **Leftovers:** an even sample of 83 fake details was searched for in 714 recent files in the app's, Windows' crash-report, recent-file and temp folders. None was readable. 50 files in use by other programs could not be opened.
-- **Privacy of this repository:** built from an allow-list and searched for the developer's name, folders, hardware, accounts and keys (`tools/make_public.py`). The finished program was searched in the same way.
 
-The goal was two clean rounds in a row. **Only one was done**: testing was stopped by choice after round 3. Still open:
+Still open:
 
-- A second clean round.
-- A batch of 500 resumes from start to end in the installed app. 274 were processed without a crash or a file skipped without a reason, then the app was closed by force on purpose.
+- Two clean rounds in a row. Round 4 found two serious problems, so the count starts again.
+- A real low-end laptop. It was imitated by limiting a faster one to four cores.
+- A graphics chip built into the processor: the app should skip it and use Quick mode, but none was available to test.
 - A clean PC without Python ([checklist](packaging/clean_pc/CHECKLIST.md)).
 
 ## Ideas for later (not built)
 
-- Reading skills from clear lists without the AI, to speed up PCs without a graphics card
+- Quick mode first, then the AI only for the doubtful resumes
 - Tick boxes for choosing which resumes to export
 - Hiding the window from screenshots and Windows Recall (it would also block the user's own screenshots and screen sharing)

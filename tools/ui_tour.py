@@ -16,7 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "tools")]
 a = argparse.ArgumentParser()
-a.add_argument("out"); a.add_argument("--theme", default="light"); a.add_argument("--scale", default="1"); a.add_argument("--size", default="1280x800"); a.add_argument("--keep")
+a.add_argument("out"); a.add_argument("--theme", default="light"); a.add_argument("--scale", default="1"); a.add_argument("--size", default="1280x800"); a.add_argument("--keep"); a.add_argument("--device", default="auto")
 z = a.parse_args()
 os.environ["QT_SCALE_FACTOR"] = z.scale
 
@@ -50,7 +50,7 @@ def main() -> None:
     data = Path(z.keep or tempfile.mkdtemp(prefix="rde_ui_")); files = Path(tempfile.mkdtemp(prefix="rde_demo_")); demo(files)
     prepare_access()
     q = QApplication([]); q.setStyle(theme.Look()); q.setFont(theme.ui_font())
-    app = App(data); app.settings["theme"] = z.theme
+    app = App(data); app.settings["theme"] = z.theme; app.settings["device"] = z.device
     w = Window(app); w.setAttribute(Qt.WA_DontShowOnScreen); w.resize(*map(int, z.size.split("x"))); w.show(); w.begin()
 
     def wait(cond, secs=300):

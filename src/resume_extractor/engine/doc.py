@@ -96,10 +96,11 @@ class Doc:
             break
         if c0 == 1 and first[0] == ".":  # .NET
             c0 = 0
-        tail = value[-1] if value else ""
-        while c1 < len(last) and tail and not tail.isalnum() and last[c1] == tail:
+        tail = re.search(r"[\W_]*$", value).group()
+        if tail and last.startswith(tail, c1):
+            c1 += len(tail)
+        elif tail and last.startswith(tail[-1], c1):
             c1 += 1
-            break
         if w0 == w1:
             return first[c0:c1]
         return " ".join([first[c0:], *(self.words[i][0] for i in range(w0 + 1, w1)), last[:c1]])

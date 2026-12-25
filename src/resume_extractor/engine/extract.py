@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 
 from . import dates, rules
 from .doc import Doc, Hit
-from .places import PLACES
+from .places import HUMAN, PLACES
 from .prompt import LISTS, check  # noqa: F401 - check is used by the pipeline
 
 NAME, EMAIL, PHONE, ALT, CITY, STATE = "full_name", "email", "phone", "alt_phone", "city", "state"
@@ -26,7 +26,7 @@ DOUBTS = {
     "stated": "Copied from the resume text; there were no job dates to check it against.",
     "mixed": "The title, company and dates were not found close together.",
     "incomplete": "There may be more items in this list than were picked up.",
-    "unsure": "The model was not sure about this one.",
+    "unsure": "The app was not sure about this one.",
 }
 
 
@@ -127,10 +127,10 @@ SECTION = re.compile(r"\b(resume|curriculum|vitae|cv|bio-?data|profile|summary|o
 
 RANKS = [
     (8, r"\b(ph\.?\s?d|doctor(ate)?|d\.?phil|m\.?d\b(?!s)|dm\b|mch)\b"),
-    (7, r"\b(m\.?\s?(tech|e|sc|com|a|s|b\.?a|c\.?a|phil|pharm|arch|des|ed|p\.?h|s\.?w|b\.?b\.?s)|mba|mca|masters?|post\s*graduat\w*|pg\s?d\w*|pg\b|ll\.?m|executive\s+mba)\b"),
+    (7, r"\b(m\.?\s?(tech|e|sc|com|a|s|p\.?t|d\.?s|b\.?a|c\.?a|phil|pharm|arch|des|ed|p\.?h|s\.?w|b\.?b\.?s)|mba|mca|masters?|post\s*graduat\w*|pg\s?d\w*|pgce|pg\b|ll\.?m|executive\s+mba)\b"),
     (6, r"\b(chartered accountant|c\.?a\b(?!\w)|cfa|cma|icwa|company secretary)\b"),
     (5, r"\b(b\.?\s?(tech|e|sc|com|a|s|b\.?a|c\.?a|pharm|arch|des|ed|b\.?m|f\.?a|d\.?s|p\.?t|voc|h\.?m)|bachelors?|bba|bca|mbbs|graduat(e|ion)|degree|ll\.?b|honou?rs)\b"),
-    (4, r"\b(diploma|polytechnic|gnm|anm|iti|associate)\b"),
+    (4, r"\b(diploma|polytechnic|gnm|anm|iti|associate|hnd|hnc|btec|nvq)\b"),
     (2, r"\b(12th|xii|hsc|h\.s\.c|intermediate|higher secondary|puc|10\s?\+\s?2|plus two|a[\s\-]levels?|senior secondary|class 12)\b"),
     (1, r"\b(10th|x\b|ssc|s\.s\.c|sslc|matric\w*|secondary|high school|gcse|class 10)\b"),
 ]
@@ -203,6 +203,11 @@ def _name(doc: Doc, said: str | None, bad: set[int]) -> Value:
     v = _prove(doc, said, 0, bad)
     if not v.value:
         return v
+    if re.fullmatch(r"(\w\W?\s){3,}\w\W?", v.value) and said:  # J O H N  D O E
+        v.value = said.strip()
+    if said and " " not in v.value and " " in said.strip() and said.replace(" ", "") == v.value:  # words that a scan ran together
+        v.value = said.strip()
+    v.value = re.sub(r"\b([A-Z])\.(?=[A-Z][A-Za-z])", r"\1. ", v.value)  # "S.Deshpande"
     if not v.doubt and (re.search(r"[\d@/]", v.value) or SECTION.search(v.value) or len(v.value.split()) > 6 or len(v.value) < 3):
         v.doubt = "name_odd"
     v.value = _nice_case(re.sub(r"^(mr|mrs|ms|miss|dr)\.?\s+", "", v.value, flags=re.I)) if not v.doubt else v.value
@@ -222,6 +227,8 @@ def _jobs(doc: Doc, items: list, res: Result, bad: set[int], as_of, sure: dict) 
             continue
         anchor = _anchor(doc, [company, title], at, bad)
         job = {k: _prove(doc, it.get(k), anchor, bad) for k in ("title", "company", "start", "end")}
+        for k in ("start", "end"):
+            job[k].value = _digits(job[k].value)
         if job["start"].value and not job["end"].value:  # "Jan 2020 - Present" copied into one field
             two = dates.split_range(job["start"].value)
             if two:
@@ -260,7 +267,7 @@ def _jobs(doc: Doc, items: list, res: Result, bad: set[int], as_of, sure: dict) 
                 break
     res.fields["experience"] = exp
     now = [j for j in res.jobs if dates.is_now(j["end"].value)]
-    cur = max(now, key=lambda j: dates.parse(j["start"].value) or (0, 0), default=None) if now else None
+    cur = max(now, key=lambda j: tuple(x or 0 for x in dates.parse(j["start"].value) or (0, 0)), default=None)  # "2020" and "Jan 2020" can stand side by side
     for k, src in (("current_title", "title"), ("current_company", "company")):
         v = cur[src] if cur else Value()
         res.fields[k] = Value(v.value, v.source, v.spans, v.doubt)
@@ -276,6 +283,11 @@ def _still_there(doc: Doc, job: dict, anchor: int | None, bad: set[int]) -> Valu
         if i not in bad and (m := _NOW_WORDS.search(doc.texts[i])):
             return _prove(doc, m.group(), i, bad)
     return Value("Present", "", [], "not_found")
+
+
+def _digits(s: str) -> str:
+    """A scan can turn 2025 into 2o25."""
+    return re.sub(r"(?<=\d)[oO](?=\d|\b)|\b[oO](?=\d)", "0", s)
 
 
 def _trim_place(doc: Doc, v: Value) -> None:
@@ -373,11 +385,6 @@ def _more_on_line(doc: Doc, spans: list) -> bool:
     return False
 
 
-HUMAN = set("english hindi marathi tamil telugu kannada malayalam gujarati bengali punjabi urdu odia oriya assamese konkani sindhi kashmiri nepali sanskrit bhojpuri tulu french german "
-            "spanish portuguese italian dutch russian chinese mandarin cantonese japanese korean arabic persian farsi turkish polish greek hebrew swedish norwegian danish finnish thai "
-            "vietnamese indonesian malay tagalog filipino swahili ukrainian romanian czech hungarian sinhala burmese pashto".split())
-
-
 def _separate(f: dict[str, Value]) -> None:
     """Programming languages are skills, and spoken languages are not."""
     langs = [x for x in f["languages"].value.split("; ") if x]
@@ -407,11 +414,16 @@ PRINTED = {
 }
 
 
+_NOTICE = re.compile(r"\d|\b(immediate(ly)?|negotiable|serving|served|days?|weeks?|months?|join(er|ing)?|available|nil|none|one|two|three)\b", re.I)
+
+
 def _labelled(doc: Doc, key: str, said: str | None, bad: set[int]) -> Value:
     """These values are trusted only beside their label; otherwise a number from elsewhere could slip in."""
     rx = LABELS[key]
     for i, t in enumerate(doc.texts):  # "Notice Period: 30 days" needs no model
         hit = PRINTED[key].search(t)
+        if hit and key == "notice_period" and not _NOTICE.search(hit["v"]):
+            continue  # a table row that ran together: the label of one row beside the value of another
         if hit and i not in bad and len(hit["v"]) <= 40 and not any(o.search(hit["v"]) for k, o in LABELS.items() if k != key):
             at = [h for h in doc.find(hit["v"]) if h.line == i]
             if at:

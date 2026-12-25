@@ -4,11 +4,21 @@ Turns a pile of resumes into one Excel file. Everything happens on your PC. The 
 
 ## Install
 
-1. Put these two files in the same folder: `ResumeDetailsExtractor-1.0.0-Setup.exe` and `Qwen3.5-4B-Q4_K_M.gguf` (the AI model).
-2. Double-click the Setup file and follow the steps.
+1. Double-click `ResumeDetailsExtractor-1.1.0-Setup.exe` and follow the steps. You need nothing else.
    - **Install for all users** needs an administrator and also adds a firewall rule that blocks the app from the internet.
    - **Install for me only** needs no administrator. The app still has no internet connection; only the extra firewall rule is missing.
-3. Windows may say "Windows protected your PC", because the installer is not signed with a paid certificate. To be sure the file is the original, compare its SHA-256 with `SHA256SUMS.txt`: open PowerShell in the folder and type `Get-FileHash *Setup.exe`. If it matches, choose More info, then Run anyway.
+2. Windows may say "Windows protected your PC", because the installer is not signed with a paid certificate. To be sure the file is the original, compare its SHA-256 with `SHA256SUMS.txt`: open PowerShell in the folder and type `Get-FileHash *Setup.exe`. If it matches, choose More info, then Run anyway.
+
+**Optional: the AI model.** If your PC has a graphics card with at least 6 GB, you can add the AI model. It copes better with unusual layouts. Put `Qwen3.5-4B-Q4_K_M.gguf` (3 GB) in the same folder as the Setup file and run Setup. You can also do this later.
+
+## Quick mode and the AI
+
+| Settings > How to read resumes | What it does |
+|---|---|
+| Automatic (recommended) | Uses the AI if the model is installed and the PC has a suitable graphics card. Otherwise uses Quick mode |
+| Quick, without AI | Always uses Quick mode. Light and fast on any PC |
+| AI on the graphics card | Always uses the AI. Needs the model |
+| AI on the processor (slow) | For PCs without a graphics card, if you have time: about half a minute per resume, and about 5 GB of free memory |
 
 ## Use it
 
@@ -47,16 +57,16 @@ An empty cell means the detail is not printed in the resume. The app does not gu
 
 ## Update or remove
 
-- **Update:** run the newer Setup file. Your data is kept. If the AI model has not changed, the model file does not need to be beside it.
+- **Update:** run the newer Setup file. Your data is kept. If you use the AI model and it has not changed, the model file does not need to be beside it.
 - **Remove:** Windows Settings > Apps. You are asked whether to keep or delete your data.
 
 ## If something goes wrong
 
 | What you see | What to do |
 |---|---|
-| "The AI model file was not found" or "has been changed" | Run Setup again with the model file beside it |
-| "Not enough free memory" | Close other programs, or choose *Processor only* in Settings |
-| Processing is slow | Without a suitable graphics card this is normal. Let a large batch run overnight |
+| "The AI model is not installed" or "has been changed" | Choose *Automatic* or *Quick* in Settings, or run Setup again with the model file beside it |
+| "Not enough free memory" | Close other programs, or choose *Quick* in Settings |
+| Processing is slow | Scans and photos take a few seconds per page. If *AI on the processor* is chosen in Settings, change it to *Automatic* |
 | "Windows could not open the key to your data" | The data belongs to another Windows account or PC, or an administrator reset your Windows password. It cannot be opened; delete it and start again |
 
 ## Keyboard shortcuts

@@ -196,7 +196,7 @@ class Helper:
         block = ctypes.create_unicode_buffer("".join(f"{k}={v}\0" for k, v in sorted(env.items())) + "\0")
         pi = _ProcInfo()
         cmd = ctypes.create_unicode_buffer(" ".join(f'"{a}"' for a in args))
-        flags = 0x00080000 | 0x00000400 | 0x00000008 | 0x4  # extended info, unicode environment, no console at all, suspended
+        flags = 0x00080000 | 0x00000400 | 0x00000008 | 0x4 | 0x4000  # extended info, unicode environment, no console at all, suspended, below normal priority: the PC stays usable
         ok = k32.CreateProcessW(exe, cmd, None, None, True, flags, block, cwd, ctypes.byref(si), ctypes.byref(pi))
         err = ctypes.get_last_error()
         k32.DeleteProcThreadAttributeList(attrs)
